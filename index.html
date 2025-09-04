@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>السبورة الذكية - نظام علم الرمل المتكامل</title>
+<style>
+  :root{
+    --bg:#000;
+    --card:#070707;
+    --accent:#ffffff;
+    --muted:#9aa3a3;
+    --border:#ffffff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;background:var(--bg);color:var(--accent);
+    font-family: "Segoe UI", Tahoma, Arial;
+    -webkit-font-smoothing:antialiased;
+    padding:18px;
+  }
+
+  header{
+    text-align:center;padding:14px;border-radius:10px;
+    margin-bottom:16px;background:linear-gradient(180deg,#050505,#0a0a0a);
+    border:1px solid rgba(255,255,255,0.06);
+  }
+  header h1{margin:0;font-weight:700;color:var(--accent)}
+  header p{margin:6px 0 0;color:var(--muted);font-size:13px}
+
+  .toolbar{
+    display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0 18px;
+  }
+  button{
+    background:transparent;border:1px solid var(--border);color:var(--accent);
+    padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:600;
+  }
+  button:hover{transform:translateY(-2px)}
+
+  .stage-wrap{
+    display:flex;gap:18px;align-items:flex-start;
+  }
+
+  /* اللوحة القابلة للتحريك/التكبير/التدوير */
+  .viewport{
+    width:900px;height:620px;border-radius:10px;border:1px solid rgba(255,255,255,0.06);
+    background:linear-gradient(180deg,#000,#050505);overflow:hidden;position:relative;
+    touch-action: none;
+  }
+
+  .canvas{
+    transform-origin:center center;
+    position:absolute;left:50%;top:50%;
+    transform:translate(-50%,-50%) scale(1) rotate(0deg);
+    transition: transform 0.02s linear;
+    will-change: transform;
+    padding:20px;
+  }
+
+  /* صفوف حسب طلبك: 8 / 4 / 2 / 3 */
+  .row{display:flex;gap:10px;justify-content:center;margin-bottom:12px}
+  .cell{
+    width:110px;height:110px;border:2px solid var(--border);
+    border-radius:8px;background:rgba(255,255,255,0.02);
+    position:relative;cursor:crosshair;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;user-select:none;
+  }
+  .cell .stack{display:flex;flex-direction:column;gap:6px;align-items:center}
+  .slot{width:68px;height:18px;border-radius:4px;border:1px dashed rgba(255,255,255,0.08);
+         display:flex;align-items:center;justify-content:center;font-family:monospace;
+         font-size:20px;color:var(--accent);line-height:1;position:relative;z-index:10}
+  .cell.selected{box-shadow:0 0 18px rgba(255,255,255,0.06);border-color:var(--border)}
+  .cell .meta{position:absolute;left:6px;top:6px;font-size:11px;color:var(--muted)}
+
+  /* منطقة الشطرنج (مرنة) */
+  .chess-area{margin-top:6px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+
+  /* لوحة جانبية لعرض البيانات */
+  .panel{
+    width:320px;padding:12px;border-radius:10px;background:#070707;border:1px solid rgba(255,255,255,0.04);
+    color:var(--accent);font-size:14px;height:620px;overflow:auto;
+  }
+  .panel h3{margin:4px 0 8px;color:var(--accent)}
+  .kv{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,0.03)}
+  .muted{color:var(--muted);font-size:13px}
+
+  /* تعليمات تحكم الماوس */
+  .hint{margin-top:10px;color:var(--muted);font-size:13px;text-align:center}
+
+  /* responsive */
+  @media (max-width:1100px){
+    .stage-wrap{flex-direction:column;align-items:center}
+    .viewport{width:100%;height:520px}
+    .panel{width:100%;height:auto}
+  }
+
+  /* أنماط النافذة المنبثقة من الكود الثاني */
+  .modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0, 0, 0, 0.9);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  
+  .modal-content {
+    background: linear-gradient(145deg, #1a1a2e, #16213e);
+    width: 100%;
+    max-width: 900px;
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 15px 50px rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,255,255,0.1);
+    max-height: 90vh;
+  }
+  
+  .modal-header {
+    background: linear-gradient(to right, #0f0c29, #302b63, #24243e);
+    padding: 25px;
+    text-align: center;
+    position: relative;
+  }
+  
+  .modal-close {
+    position: absolute;
+    top: 20px;
+    left: 25px;
+    font-size: 1.8rem;
+    color: #f1c40f;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+  
+  .modal-close:hover {
+    color: #e74c3c;
+    transform: rotate(90deg);
+  }
+  
+  .modal-title {
+    font-size: 2.2rem;
+    color: #f1c40f;
+    margin-bottom: 10px;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+  }
+  
+  .modal-subtitle {
+    color: #d6eaf8;
+    font-size: 1.2rem;
+    max-width: 700px;
+    margin: 0 auto;
+  }
+  
+  .modal-body {
+    padding: 30px;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 25px;
+    margin-bottom: 30px;
+  }
+  
+  .info-card {
+    background: rgba(255,255,255,0.05);
+    border-radius: 15px;
+    padding: 20px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  
+  .info-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #3498db;
+    font-size: 1.3rem;
+    margin-bottom: 15px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  
+  .info-content {
+    line-height: 1.7;
+    color: #ecf0f1;
+    font-size: 1.05rem;
+  }
+  
+  .description {
+    background: rgba(44, 62, 80, 0.4);
+    border-radius: 15px;
+    padding: 25px;
+    line-height: 1.8;
+    color: #f8f9fa;
+    font-size: 1.1rem;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  
+  .secret-message-modal {
+    background: linear-gradient(145deg, #2c001e, #670001);
+    border-radius: 15px;
+    padding: 25px;
+    margin-top: 30px;
+    border: 2px dashed #e74c3c;
+    display: none;
+  }
+  
+  .secret-title {
+    color: #e74c3c;
+    font-size: 1.4rem;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  
+  .secret-content {
+    font-size: 1.15rem;
+    line-height: 1.9;
+    color: #f8f9fa;
+  }
+  
+  .algorithm {
+    background: rgba(46, 204, 113, 0.1);
+    border-left: 4px solid #27ae60;
+    padding: 20px;
+    border-radius: 0 8px 8px 0;
+    margin-top: 20px;
+  }
+  
+  .algorithm-title {
+    color: #27ae60;
+    margin-bottom: 10px;
+    font-weight: bold;
+  }
+  
+  .guidance {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin-top: 20px;
+  }
+  
+  .guidance-item {
+    flex: 1;
+    min-width: 250px;
+    background: rgba(52, 152, 219, 0.15);
+    border-radius: 10px;
+    padding: 15px;
+  }
+  
+  .guidance-title {
+    color: #3498db;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>السبورة الذكية — نظام علم الرمل المتكامل</h1>
+  <p>النقر الأيمن: نقطة ● — النقر الأيسر: شخطة — — اضغط على أي خانة فرعية لإدخال الرمز</p>
+</header>
+
+<div class="toolbar" aria-hidden>
+  <button onclick="generatePreset(16)">توليد 16</button>
+  <button onclick="generatePreset(32)">توليد 32</button>
+  <button onclick="generatePreset(40)">توليد 40</button>
+  <button onclick="generatePreset(64)">توليد 64</button>
+  <button onclick="toggleChess()">شطرنج / نصف شطرنج</button>
+  <button onclick="clearAll()">مسح الكل</button>
+  <input id="addCount" type="number" placeholder="أضف خلايا" style="width:110px;padding:6px;border-radius:6px;background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.06)">
+  <button onclick="addCellsFromInput()">أضف</button>
+</div>
+
+<div class="stage-wrap">
+  <div class="viewport" id="viewport">
+    <div class="canvas" id="canvas" aria-hidden>
+      <!-- صف 8 -->
+      <div class="row" id="row-8"></div>
+      <!-- صف 4 -->
+      <div class="row" id="row-4"></div>
+      <!-- صف 2 -->
+      <div class="row" id="row-2"></div>
+      <!-- صف 3 -->
+      <div class="row" id="row-3"></div>
+
+      <!-- منطقة الشطرنج / البقية -->
+      <div class="chess-area" id="chess-area"></div>
+    </div>
+  </div>
+
+  <aside class="panel" id="panel">
+    <h3>بيانات الخلية المحددة</h3>
+    <div id="panelContent">
+      <p class="muted">اضغط على أي خلية لعرض الكود والبيانات (ثنائي → شكل16 → بيت12).</p>
+    </div>
+    <div style="height:12px"></div>
+    <h3>شرح الأشكال والبيوت</h3>
+    <div class="muted">
+      <p>الشكل الثنائي: 4 خانات (كل خانة: 1=شخطة — ، 0=نقطة ●) من الأعلى للأسفل.</p>
+      <p>الشكل الـ16: حساب من قيمة ثنائية (مثال: 1010 → قيمة = 10 → شكل مرتبط).</p>
+      <p>البيت الـ12: (قيمة % 12) تحدد البيت الروحاني.</p>
+    </div>
+    <div class="hint">
+      تحكمات: النقر الأيمن=نقطة ● — النقر الأيسر=شخطة — — السحب → تحريك المشهد ؛ عجلة الماوس → تكبير/تصغير ؛ Shift+سحب → تدوير.
+    </div>
+  </aside>
+</div>
+
+<!-- نافذة المعلومات المنبثقة -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-close" onclick="closeModal()">&times;</div>
+      <h2 class="modal-title" id="modal-title">اسم الخانة</h2>
+      <p class="modal-subtitle" id="modal-subtitle">الوصف الكامل والتحليل الروحي</p>
+    </div>
+    
+    <div class="modal-body">
+      <div class="info-grid">
+        <div class="info-card">
+          <h3 class="info-title">المعلومات الأساسية</h3>
+          <div class="info-content">
+            <p><strong>الرقم:</strong> <span id="info-number"></span></p>
+            <p><strong>التمثيل الثنائي:</strong> <span id="info-binary" class="cell-binary"></span></p>
+            <p><strong>أسماء أخرى:</strong> <span id="info-names"></span></p>
+          </div>
+        </div>
+        
+        <div class="info-card">
+          <h3 class="info-title">الارتباطات الكونية</h3>
+          <div class="info-content">
+            <p><strong>البروج:</strong> <span id="info-zodiac" class="zodiac"></span></p>
+            <p><strong>العنصر:</strong> <span id="info-element" class="element"></span></p>
+            <p><strong>أسماء الله الحسنى:</strong></p>
+            <div class="divine-names" id="info-divine-names"></div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="description" id="info-description">
+        <!-- سيتم ملء الوصف هنا -->
+      </div>
+      
+      <div class="algorithm">
+        <div class="algorithm-title">خوارزمية التوجيه الروحي</div>
+        <p id="info-algorithm">خوارزمية متطورة تربط بين الخانة وعلوم الكون وأسماء الله الحسنى لتوجيه المستخدم نحو الحل الأمثل...</p>
+      </div>
+      
+      <div class="guidance">
+        <div class="guidance-item">
+          <div class="guidance-title">✓ التوجيه العام</div>
+          <p id="info-guidance-general">التوجيه العام لهذه الخانة يشير إلى...</p>
+        </div>
+        
+        <div class="guidance-item">
+          <div class="guidance-title">✓ التوجيه المالي</div>
+          <p id="info-guidance-financial">في الأمور المالية، هذه الخانة تشير إلى...</p>
+        </div>
+        
+        <div class="guidance-item">
+          <div class="guidance-title">✓ التوجيه العاطفي</div>
+          <p id="info-guidance-emotional">في العلاقات العاطفية، تشير هذه الخانة إلى...</p>
+        </div>
+      </div>
+      
+      <div class="secret-message-modal" id="secret-message">
+        <div class="secret-title">🔒 الرسالة السرية (ظهرت بالضغط المزدوج)</div>
+        <p class="secret-content" id="secret-content">المحتوى السري سيظهر هنا بعد الضغط المزدوج على الخانة...</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========== بيانات نمطية ========== */
+const figuresData = [
+  { name: "الجودلة", planet: "عطارد", element: "هواء", taste: "حلو", white:true },
+  { name: "السدرة", planet: "الزهرة", element: "نار", taste:"مر", white:false },
+  { name: "العقاب", planet: "المريخ", element:"تراب", taste:"حامض", white:false },
+  { name: "اللوزة", planet:"الشمس", element:"ماء", taste:"مالح", white:true },
+  { name: "الخاتم", planet:"القمر", element:"هواء", taste:"حلو", white:true },
+  { name: "الساقية", planet:"عطارد", element:"نار", taste:"مر", white:false },
+  { name: "النسر", planet:"الزهرة", element:"تراب", taste:"حامض", white:true },
+  { name: "الغصن", planet:"المريخ", element:"ماء", taste:"مالح", white:false },
+  { name: "العصفور", planet:"الشمس", element:"هواء", taste:"حلو", white:true },
+  { name: "السلحفاة", planet:"القمر", element:"نار", taste:"مر", white:true },
+  { name: "الأسد", planet:"عطارد", element:"تراب", taste:"حامض", white:true },
+  { name: "الحمل", planet:"الزهرة", element:"ماء", taste:"مالح", white:false },
+  { name: "العقرب", planet:"المريخ", element:"هواء", taste:"مر", white:false },
+  { name: "الميزان", planet:"الشمس", element:"نار", taste:"حلو", white:true },
+  { name: "هي", planet:"القمر", element:"ماء", taste:"مالح", white:true },
+  { name: "أغلاول أ", planet:"عطارد", element:"تراب", taste:"حامض", white:false },
+];
+
+const housesData = [
+  {num:1,name:"بيت الجن",zodiac:"الحمل",element:"ناري",planet:"المريخ",keywords:["جن","تحصين"],summary:"التأثيرات الخفية والقوى غير المرئية."},
+  {num:2,name:"بيت الأمراض النفسية",zodiac:"الثور",element:"ترابي",planet:"الزهرة",keywords:["وساوس","مزاج"],summary:"الهموم والضغوط الداخلية."},
+  {num:3,name:"بيت السحر",zodiac:"الجوزاء",element:"هوائي",planet:"عطارد",keywords:["سحر","أثر"],summary:"الاشتباهات والعلائق المؤذية."},
+  {num:4,name:"بيت العين",zodiac:"السرطان",element:"مائي",planet:"القمر",keywords:["عين","حسد"],summary:"نظرات الناس وآثارها."},
+  {num:5,name:"بيت المَسّ الأحمر",zodiac:"الأسد",element:"ناري",planet:"الشمس",keywords:["مس"],summary:"عرقلة أو تهيّج جسدي."},
+  {num:6,name:"بيت الأمراض والعلن",zodiac:"العذراء",element:"ترابي",planet:"عطارد",keywords:["صحة","تعب"],summary:"إرهاق بدني ونفسي."},
+  {num:7,name:"بيت الشراكات",zodiac:"الميزان",element:"هوائي",planet:"الزهرة",keywords:["زواج","شراكة"],summary:"تداخل المصالح."},
+  {num:8,name:"بيت التحول",zodiac:"العقرب",element:"مائي",planet:"المريخ",keywords:["تحول"],summary:"انقلاب يغيّر المسار."},
+  {num:9,name:"بيت الأسفار",zodiac:"القوس",element:"ناري",planet:"المشتري",keywords:["سفر","علم"],summary:"ميول للسفر والتعلم."},
+  {num:10,name:"بيت الشرف",zodiac:"الجدي",element:"ترابي",planet:"زحل",keywords:["مكانة"],summary:"رفعة بالتدرج."},
+  {num:11,name:"بيت الجماعات",zodiac:"الدلو",element:"هوائي",planet:"زحل",keywords:["أصدقاء"],summary:"دائرة واسعة."},
+  {num:12,name:"بيت الأسرار",zodiac:"الحوت",element:"مائي",planet:"المشتري",keywords:["سر"],summary:"عمق روحاني وإلهام."}
+];
+
+// بيانات إضافية من الكود الثاني
+const baseCellsData = [
+  {
+    id: 1,
+    binary: '0100',
+    names: ['جودلة', 'حفيدة', 'بنت', 'أم', 'الشمس المشرقة'],
+    zodiac: 'الزهرة',
+    element: 'هواء',
+    divineNames: ['الرحمن', 'الرحيم', 'الخالق', 'البارئ', 'المصور'],
+    description: 'الجودلة 0  0  ــــــ  0  وهو سعد منقلب كوكبه الزهرة تدل على ورود كتاب من عند الاحباب , وتدل على الاجتماع والاتصال وتدل على قدوم الغياب وهي علامة الافراح وتدل على الشموع الموقودة هذا الشكل يدل على الرزق الموجود وعلى دفع كيد الحسود وعلى كثرة الافراح والايام الملاح وانت ناوي على حركة فيها بركة وان سالت عن الغائب الذي قلبك من اجله في متاعب وقلبه من اجلك في لضى وجد فانه ياتيك بكل السعد وان شاء الله عن قريب قادم وياتي اليك سالم وان سالت عن الحمل فانه ذكر ولابد من بلوغ الامال وان سالت من الزواج فانة صالح والحج اليك ناجح والفرح واصل والمقصود اليك حاصل وان سالت عن المريض فان الشفاء من بعد الاسقام ونجاة لة من سائر الالآم وشموع عزك موقودة والحواسد مكمودة وحاجتك مقضية وامورك مرضية وان سالت عن المحبوب وغرام جديد فاترك المطلوب واترك هواه فالولد فية غيمه والبعد عنه غنيمة والضايع يرد والعذول يصد وهنا لابد من قبض داخل اما نفسا او مالا او ضائعا او منصب.',
+    secretMessage: 'رسالة سرية: اترك المطلوب واترك هواه فالولد فية غيمه والبعد عنه غنيمة والضايع يرد والعذول يصد. اعلم أن هذا الشكل يحمل بركات الرحمن الرحيم، وعند تكرار اسم "الخالق" 7 مرات مع التأمل في هذا الشكل تفتح أبواب الرزق.',
+    algorithm: 'خوارزمية جودلة: 1. تأكد من نقاء النية 2. كرر اسم "الخالق" 7 مرات 3. تأمل في الشكل 4. اطلب ما تريد بيقين 5. انتظر الإجابة في 3 أيام',
+    guidance: {
+      general: 'هذه الخانة تشير إلى اجتماع الأحباب وبلوغ المراد، استعد للأفراح القريبة ولا تتردد في اتخاذ القرارات المهمة.',
+      financial: 'في الأمور المالية، تشير إلى رزق وفير قادم، ودفع كيد الحسود، استعد لاستقبال مبالغ مالية غير متوقعة.',
+      emotional: 'في العلاقات، تشير إلى اتصال بمن تحب ورجوع الغائب، لا تيأس فالفرحة قريبة بإذن الله.'
+    }
+  },
+  {
+    id: 2,
+    binary: '1010',
+    names: ['السدرة', 'ابن', 'ابن', 'ابن', 'النار المقدسة'],
+    zodiac: 'الزهرة',
+    element: 'نار',
+    divineNames: ['القدوس', 'السلام', 'المؤمن', 'المهيمن', 'العزيز'],
+    description: 'السدرة — ● — ●، وهي من الأشكال التي تدل على الصعوبات والاختبارات، لكنها تنتهي بالنجاح بعد صبر. تدل على تأخر في الأمور، لكنها تتحقق في النهاية. تناسب السفر والابتعاد عن الأهل.',
+    secretMessage: 'رسالة سرية: اعلم أن هذا الشكل يحمل اختبارًا من الرحمن، وعند تكرار اسم "المهيمن" 3 مرات تقوى قلبك في الشدة.',
+    algorithm: 'خوارزمية السدرة: 1. تأكد من صدق النية 2. كرر اسم "المهيمن" 3 مرات 3. تأمل في الشكل 4. اصبر 3 أيام 5. اتخذ القرار',
+    guidance: {
+      general: 'هذه الخانة تشير إلى تأخير في الأمور، لكن النجاح حاصل بعد صبر. لا تستعجل.',
+      financial: 'في الأمور المالية، تشير إلى تأخير في الدخل، لكنه يأتي بعد صبر. تجنب الاستثمارات المحفوفة بالمخاطر.',
+      emotional: 'في العلاقات، تشير إلى فتور، لكنه يعود للبرودة. لا تقطع الأمل.'
+    }
+  },
+  {
+    id: 3,
+    binary: '1100',
+    names: ['العقاب', 'الملك', 'العدو', 'السجين', 'النسر'],
+    zodiac: 'المريخ',
+    element: 'تراب',
+    divineNames: ['الجبار', 'المتكبر', 'الخالق', 'البارئ', 'المصور'],
+    description: 'العقاب — — ● ●، وهو من الأشكال القوية التي تدل على القوة والسيطرة، لكنها قد تدل على عداوة أو منافسة. تناسب المطالبة بالحقوق، والقتال من أجل المظلوم.',
+    secretMessage: 'رسالة سرية: هذا الشكل يحمل قوة جبار، وعند تكرار اسم "الجبار" 7 مرات تقوى عليك الأعداء.',
+    algorithm: 'خوارزمية العقاب: 1. تأكد من أنك مظلوم 2. كرر اسم "الجبار" 7 مرات 3. اطلب الحق 4. لا تتوانى',
+    guidance: {
+      general: 'هذه الخانة تشير إلى قوة وسطوة، لكنها قد تدل على عداوة. استخدمها للدفاع عن الحق.',
+      financial: 'في الأمور المالية، تشير إلى استرجاع حق مالي، أو فوز في دعوى.',
+      emotional: 'في العلاقات، تشير إلى منافسة على الحبيب، أو صراع على القلب.'
+    }
+  },
+  {
+    id: 4,
+    binary: '0011',
+    names: ['اللوزة', 'المرأة', 'الحبيبة', 'الصديقة', 'الزهرة'],
+    zodiac: 'الشمس',
+    element: 'ماء',
+    divineNames: ['الرحمن', 'الرحيم', 'الودود', 'البديع', 'الباري'],
+    description: 'اللوزة ● ● — —، وهو شكل يدل على الحب والجمال والأنوثة. تدل على امرأة جميلة، أو علاقة عاطفية ناجحة. تناسب الزواج والخطوبة.',
+    secretMessage: 'رسالة سرية: هذا الشكل يحمل رحمة الرحمن، وعند تكرار اسم "الودود" 4 مرات تقوى المحبة في القلب.',
+    algorithm: 'خوارزمية اللوزة: 1. نو النية لله 2. كرر اسم "الودود" 4 مرات 3. تأمل في الشكل 4. اطلب المحبة 5. تفاءل',
+    guidance: {
+      general: 'هذه الخانة تشير إلى حب وجمال، ونجاح في العلاقات. استعد لفرح عاطفي.',
+      financial: 'في الأمور المالية، تشير إلى رزق من امرأة، أو هدية من قريبة.',
+      emotional: 'في العلاقات، تشير إلى اقتراب الزواج، أو اتصال بحبيبة.'
+    }
+  }
+];
+
+/* ========== عناصر DOM ========== */
+const row8 = document.getElementById('row-8');
+const row4 = document.getElementById('row-4');
+const row2 = document.getElementById('row-2');
+const row3 = document.getElementById('row-3');
+const chessArea = document.getElementById('chess-area');
+const panelContent = document.getElementById('panelContent');
+const canvas = document.getElementById('canvas');
+const viewport = document.getElementById('viewport');
+
+/* ========== حالة المشهد (تحكم) ========== */
+let cellsList = []; // كل الخلايا فعليًا (كائنات)
+let chessMode = false;
+
+/* دوال إنشاء الخلايا */
+function mkCell(id){
+  const el = document.createElement('div');
+  el.className = 'cell';
+  el.dataset.id = id;
+  const meta = document.createElement('div'); 
+  meta.className = 'meta'; 
+  meta.textContent = id + 1;
+  
+  const stack = document.createElement('div'); 
+  stack.className = 'stack';
+  
+  // 4 خانات فرعية
+  const slots = [];
+  for(let i = 0; i < 4; i++) {
+    const slot = document.createElement('div');
+    slot.className = 'slot';
+    slot.dataset.index = i;
+    slot.dataset.value = '';
+    slots.push(slot);
+    
+    // النقر الأيسر: شخطة
+    slot.addEventListener('mousedown', function(e) {
+      if (e.button === 0) {
+        e.preventDefault();
+        slot.dataset.value = '1';
+        slot.textContent = '—';
+        updateCell(el);
+      }
+    });
+    
+    // النقر الأيمن: نقطة
+    slot.addEventListener('contextmenu', function(e) {
+      e.preventDefault();
+      slot.dataset.value = '0';
+      slot.textContent = '●';
+      updateCell(el);
+    });
+    
+    stack.appendChild(slot);
+  }
+  
+  el.appendChild(meta);
+  el.appendChild(stack);
+  
+  // حفظ الكائن
+  const cellObj = {
+    id,
+    el,
+    slots,
+    getValue() {
+      return this.slots.map(s => s.dataset.value).join('');
+    },
+    getBinary() {
+      return this.slots.map(s => s.dataset.value === '0' ? '0' : s.dataset.value === '1' ? '1' : '_').join('');
+    }
+  };
+  
+  cellsList.push(cellObj);
+  return el;
+}
+
+// تحديث عرض الخلية واللوحة
+function updateCell(cellEl) {
+  const cellObj = cellsList.find(c => c.el === cellEl);
+  if (!cellObj) return;
+  
+  const binary = cellObj.getBinary();
+  const values = cellObj.getValue();
+  const filledCount = values.split('').filter(v => v !== '').length;
+  
+  // تمييز إذا اكتملت
+  if (filledCount === 4) {
+    cellEl.classList.add('selected');
+  } else {
+    cellEl.classList.remove('selected');
+  }
+  
+  // عرض في اللوحة الجانبية
+  showCellData(cellEl, values);
+}
+
+/* إنشاء الترتيب المطلوب افتراضيًا: 8 - 4 - 2 - 3 = 17 خلية */
+function buildDefault(){
+  [row8,row4,row2,row3,chessArea].forEach(n=>n.innerHTML='');
+  cellsList = [];
+  let idx = 0;
+  for(let i=0;i<8;i++){ row8.appendChild(mkCell(idx++)) }
+  for(let i=0;i<4;i++){ row4.appendChild(mkCell(idx++)) }
+  for(let i=0;i<2;i++){ row2.appendChild(mkCell(idx++)) }
+  for(let i=0;i<3;i++){ row3.appendChild(mkCell(idx++)) }
+}
+
+buildDefault();
+
+/* ========== وظائف التوليد (16/32/40/64) وشطرنج ======== */
+function generatePreset(count){
+  clearAll(false);
+  const totalExisting = document.querySelectorAll('.cell').length;
+  if(count > totalExisting){
+    const toAdd = count - totalExisting;
+    for(let i=0;i<toAdd;i++){
+      chessArea.appendChild(mkCell(cellsList.length));
+    }
+  }
+  const allCells = document.querySelectorAll('.cell');
+  allCells.forEach((cellEl, i) => {
+    if (i < count) {
+      const cellObj = cellsList.find(c => c.el === cellEl);
+      if (cellObj) {
+        // إدخال عشوائي
+        for (let j = 0; j < 4; j++) {
+          const slot = cellObj.slots[j];
+          const value = Math.random() < 0.5 ? '0' : '1';
+          slot.dataset.value = value;
+          slot.textContent = value === '0' ? '●' : '—';
+        }
+        updateCell(cellEl);
+      }
+    }
+  });
+}
+
+/* شطرنج toggle */
+let chessOn = false;
+function toggleChess(){
+  chessOn = !chessOn;
+  chessArea.innerHTML = '';
+  if(chessOn){
+    const size = 16;
+    for(let i=0;i<size;i++){
+      const c = mkCell(cellsList.length);
+      c.style.width='80px'; c.style.height='80px';
+      chessArea.appendChild(c);
+    }
+  }
+}
+
+/* إضافة خلايا عبر الحقل */
+function addCellsFromInput(){
+  const n = parseInt(document.getElementById('addCount').value||'0',10);
+  if(!n || n<=0) return;
+  for(let i=0;i<n;i++){
+    const c = mkCell(cellsList.length);
+    c.style.width='110px'; c.style.height='110px';
+    chessArea.appendChild(c);
+  }
+}
+
+/* مسح الكل */
+function clearAll(wipeChess=true){
+  document.querySelectorAll('.cell').forEach(dom=>{
+    const obj = cellsList.find(c=>c.el===dom);
+    if(obj) {
+      obj.slots.forEach(s => {
+        s.dataset.value = '';
+        s.textContent = '';
+      });
+      dom.classList.remove('selected');
+    }
+  });
+  panelContent.innerHTML = '<p class="muted">اضغط على أي خلية لعرض الكود والبيانات (ثنائي → شكل16 → بيت12).</p>';
+  if(wipeChess) chessArea.innerHTML='';
+}
+
+/* عرض بيانات الخلية في اللوحة الجانبية */
+function showCellData(el, inputsStr){
+  // العثور على العنصر الصحيح
+  let obj = cellsList.find(c=>c.el===el);
+  if (!obj) return;
+  
+  const values = inputsStr.split('');
+  const binary = obj.getBinary();
+  const filledCount = values.filter(v => v !== '').length;
+  
+  let html = '';
+  html += `<div class="kv"><div>الكود (4 خانات)</div><div>${binary}</div></div>`;
+  html += `<div class="kv"><div>نوع الرموز</div><div>${values.map(v=> v==='0'? 'نقطة ●' : v==='1'? 'شخطة —' : '').filter(v=>v).join(' , ') || 'فارغة'}</div></div>`;
+
+  if(filledCount === 4){
+    const numeric = parseInt(binary, 2);
+    const figureIndex = numeric % 16;
+    const houseIndex = numeric % 12;
+    
+    const fig = figuresData[figureIndex];
+    const house = housesData[houseIndex];
+    html += `<h3 style="margin-top:10px">${fig.name} · الشكل #${figureIndex}</h3>`;
+    html += `<div class="kv"><div>الكوكب</div><div>${fig.planet}</div></div>`;
+    html += `<div class="kv"><div>العنصر</div><div>${fig.element}</div></div>`;
+    html += `<div class="kv"><div>البيت</div><div>${house.name} (${house.zodiac})</div></div>`;
+    html += `<div style="padding-top:8px;color:var(--muted)">${house.summary}</div>`;
+    html += `<div style="padding-top:8px"><strong>الكلمات المفتاحية:</strong> ${house.keywords.join('، ')}</div>`;
+  } else {
+    html += `<div style="padding-top:10px;color:var(--muted)">اكتمل الإدخال عندما تصبح الخانة مكوّنة من 4 رموز (نقطة/شخطة).</div>`;
+  }
+
+  panelContent.innerHTML = html;
+
+  // تمييز الخلية
+  document.querySelectorAll('.cell').forEach(d=>d.classList.remove('selected'));
+  if(obj) obj.el.classList.add('selected');
+}
+
+/* ========== تحكمات المشهد: Pan / Zoom / Rotate ========= */
+let state = {scale:1, rotate:0, tx:0, ty:0};
+let draggingCanvas = false;
+let dragStart = {x:0,y:0}, startTx=0, startTy=0;
+let rotateMode = false;
+
+// Wheel: zoom relative to center
+viewport.addEventListener('wheel', e=>{
+  e.preventDefault();
+  const delta = -e.deltaY;
+  const factor = delta>0?1.08:0.92;
+  state.scale = Math.max(0.2, Math.min(4, state.scale * factor));
+  applyTransform();
+},{passive:false});
+
+// Pointer drag on viewport: pan or rotate with Shift
+viewport.addEventListener('pointerdown', (e)=>{
+  e.preventDefault();
+  draggingCanvas = true;
+  dragStart = {x:e.clientX, y:e.clientY};
+  startTx = state.tx; startTy = state.ty;
+  rotateMode = e.shiftKey;
+  viewport.setPointerCapture(e.pointerId);
+});
+viewport.addEventListener('pointermove', (e)=>{
+  if(!draggingCanvas) return;
+  const dx = e.clientX - dragStart.x;
+  const dy = e.clientY - dragStart.y;
+  if(rotateMode){
+    state.rotate = (startTx + dx) % 360;
+  } else {
+    state.tx = startTx + dx;
+    state.ty = startTy + dy;
+  }
+  applyTransform();
+});
+viewport.addEventListener('pointerup', (e)=>{
+  draggingCanvas = false;
+  try{ viewport.releasePointerCapture(e.pointerId); }catch(e){}
+});
+viewport.addEventListener('pointercancel', ()=> draggingCanvas=false);
+
+// تطبيق التحويل
+function applyTransform(){
+  const t = `translate(calc(-50% + ${state.tx}px), calc(-50% + ${state.ty}px)) scale(${state.scale}) rotate(${state.rotate}deg)`;
+  canvas.style.transform = t;
+}
+
+/* ========== وظائف النافذة المنبثقة ========= */
+function showCellModal(el, inputsStr){
+  let obj = cellsList.find(c=>c.el===el);
+  if (!obj) return;
+  
+  const values = inputsStr.split('');
+  const binary = obj.getBinary();
+  const filledCount = values.filter(v => v !== '').length;
+  
+  if (filledCount !== 4) return;
+  
+  const numeric = parseInt(binary, 2);
+  const figureIndex = numeric % 16;
+  
+  let cellData = null;
+  if (figureIndex < baseCellsData.length && baseCellsData[figureIndex]) {
+    cellData = baseCellsData[figureIndex];
+  }
+  
+  const modalTitle = document.getElementById('modal-title');
+  const modalSubtitle = document.getElementById('modal-subtitle');
+  const infoNumber = document.getElementById('info-number');
+  const infoBinary = document.getElementById('info-binary');
+  const infoNames = document.getElementById('info-names');
+  const infoZodiac = document.getElementById('info-zodiac');
+  const infoElement = document.getElementById('info-element');
+  const infoDivineNames = document.getElementById('info-divine-names');
+  const infoDescription = document.getElementById('info-description');
+  const infoAlgorithm = document.getElementById('info-algorithm');
+  const infoGuidanceGeneral = document.getElementById('info-guidance-general');
+  const infoGuidanceFinancial = document.getElementById('info-guidance-financial');
+  const infoGuidanceEmotional = document.getElementById('info-guidance-emotional');
+  const secretContent = document.getElementById('secret-content');
+  
+  if (cellData) {
+    modalTitle.textContent = cellData.names[0];
+    modalSubtitle.textContent = `الخانة رقم ${obj.id + 1} - التمثيل الثنائي: ${binary}`;
+    infoNumber.textContent = obj.id + 1;
+    infoBinary.textContent = binary;
+    infoNames.textContent = cellData.names.slice(1).join('، ');
+    infoZodiac.textContent = cellData.zodiac;
+    infoElement.textContent = cellData.element;
+    
+    infoDivineNames.innerHTML = cellData.divineNames.map(name => 
+      `<span class="divine-name">${name}</span>`
+    ).join('');
+    
+    infoDescription.textContent = cellData.description;
+    infoAlgorithm.textContent = cellData.algorithm;
+    infoGuidanceGeneral.textContent = cellData.guidance.general;
+    infoGuidanceFinancial.textContent = cellData.guidance.financial;
+    infoGuidanceEmotional.textContent = cellData.guidance.emotional;
+    secretContent.textContent = cellData.secretMessage;
+    document.getElementById('secret-message').style.display = 'block';
+  } else {
+    modalTitle.textContent = "خانة غير مكتملة";
+    modalSubtitle.textContent = `الخانة رقم ${obj.id + 1}`;
+    infoNumber.textContent = obj.id + 1;
+    infoBinary.textContent = binary;
+    infoNames.textContent = 'غير معروف';
+    infoZodiac.textContent = 'غير معروف';
+    infoElement.textContent = 'غير معروف';
+    infoDivineNames.innerHTML = '<span class="divine-name">غير معروف</span>';
+    infoDescription.textContent = 'هذه الخانة غير مكتملة. يرجى إكمال إدخال النقاط والخطوط أولاً.';
+    infoAlgorithm.textContent = 'خوارزمية غير متاحة للخانات غير المكتملة';
+    infoGuidanceGeneral.textContent = 'يرجى إكمال الخانة أولاً للحصول على التوجيهات';
+    infoGuidanceFinancial.textContent = 'يرجى إكمال الخانة أولاً للحصول على التوجيهات';
+    infoGuidanceEmotional.textContent = 'يرجى إكمال الخانة أولاً للحصول على التوجيهات';
+    secretContent.textContent = 'الرسالة السرية ستظهر بعد إكمال الخانة';
+    document.getElementById('secret-message').style.display = 'none';
+  }
+  
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('modal').style.display = 'none';
+}
+
+// إغلاق النافذة المنبثقة عند النقر خارج المحتوى
+window.onclick = function(event) {
+  const modal = document.getElementById('modal');
+  if (event.target === modal) {
+    closeModal();
+  }
+};
+
+// ربط الأحداث للخلايا
+document.addEventListener('click', function(e) {
+  const slot = e.target.closest('.slot');
+  if (slot) {
+    const cell = slot.closest('.cell');
+    if (cell && e.detail === 1) {
+      setTimeout(() => {
+        const cellObj = cellsList.find(c => c.el === cell);
+        if (cellObj) {
+          showCellData(cell, cellObj.getValue());
+        }
+      }, 100);
+    }
+  }
+});
+
+// النقر المزدوج لفتح النافذة
+document.addEventListener('dblclick', function(e) {
+  const slot = e.target.closest('.slot');
+  if (slot) {
+    e.preventDefault();
+    const cell = slot.closest('.cell');
+    const cellObj = cellsList.find(c => c.el === cell);
+    if (cellObj && cellObj.getValue().length === 4) {
+      showCellModal(cell, cellObj.getValue());
+    }
+  }
+});
+
+// منع قائمة السياق على كل الصفحة
+document.addEventListener('contextmenu', function(e) {
+  if (!e.target.closest('.slot')) {
+    e.preventDefault();
+  }
+});
+
+// ربط الوظائف بالأزرار
+window.generatePreset = generatePreset;
+window.clearAll = clearAll;
+window.toggleChess = toggleChess;
+window.addCellsFromInput = addCellsFromInput;
+window.closeModal = closeModal;
+
+</script>
+</body>
+</html>
